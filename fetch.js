@@ -43,16 +43,24 @@ async function ask(a, b) {
     if (r.ok) { const m = await r.json(); if (m && m.name) name = m.name; }
   } catch (e) {}
 
-  // the whole campaign, always fresh
-  ranges[START + '|' + END] = await ask(START, END);
+  const problems = [];
 
-  // each day: past days are fetched once, yesterday and today are refreshed every time
+  // the whole campaign, always fresh
+  try { ranges[START + '|' + END] = await ask(START, END); }
+  catch (e) { problems.push(String(e)); }
+
+  // each day: past days are fetched once, yesterday and today are refreshed every time.
+  // One bad day must not stop the others or stop the file from saving.
   const last = today < add(END, -1) ? today : add(END, -1);
   for (let d = START; d <= last; d = add(d, 1)) {
     const k = d + '|' + add(d, 1);
-    if (!ranges[k] || d >= add(today, -1)) ranges[k] = await ask(d, add(d, 1));
+    if (!ranges[k] || d >= add(today, -1)) {
+      try { ranges[k] = await ask(d, add(d, 1)); }
+      catch (e) { problems.push(String(e)); }
+    }
   }
 
   fs.writeFileSync('data.json', JSON.stringify({name, ranges}));
   console.log('Saved. Days stored:', Object.keys(ranges).length - 1);
-})().catch(e => { console.error(String(e)); process.exit(1); });
+  if (problems.length) { console.log('Some days failed and were skipped:'); for (const p of problems) console.log(' -', p); }
+})().catch(e => { console.error('Fatal: ' + String(e)); process.exit(1); });
